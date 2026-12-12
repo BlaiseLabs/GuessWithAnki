@@ -3,6 +3,7 @@ labelling job, and reordering after each review session."""
 import json
 import re
 import time
+import html
 from pathlib import Path
 
 from aqt import gui_hooks, mw
@@ -14,11 +15,12 @@ from aqt.utils import getFile, getSaveFile, showInfo, showWarning, tooltip
 from .core import llm, run, trace
 from .core.ankiio import collect, queue_settings
 from .core.labels import Store, key
-from .core.stats import summary
+from .core.stats import summary, format_hint
+from .core.model import profile
 
 ADDON = __name__.split(".")[0]
 _busy = {"reorder": False, "label": False}
-
+_hints = {}
 
 def cfg():
     return run.merged(mw.addonManager.getConfig(ADDON) or {})
@@ -49,15 +51,27 @@ def reorder(quiet=False, then=None):
         cids = [x[0] for it in order for x in it.cids if x[1] == 0 and x[2] != -1]
         have = {x[0]: x[3] for it in order for x in it.cids}
         s = summary(a, order, why, before, c, queue_settings(col, a.new))
-        return cids, have, s
+        hints = {}
+        prof = profile()
+        for it in order:
+            w = why.get(it.key)
+            if w and w.get("guessable"):
+                hint = format_hint(w, prof)
+                if hint:
+                    for x in it.cids:
+                        hints[str(x[0])] = hint
+        return cids, have, s, hints
 
     def done(res):
-        cids, have, s = res
+        cids, have, s, hints = res
         start = min((have[x] for x in cids), default=0)
         same = [have[x] for x in cids] == list(range(start, start + len(cids)))
 
         def finish(moved):
             _busy["reorder"] = False
+            _hints.clear()
+            _hints.update(hints)
+            (fd / "hints.json").write_text(json.dumps(hints, ensure_ascii=False), encoding="utf-8")
             s.update(moved=moved, at=time.strftime("%Y-%m-%d %H:%M"))
             (fd / "last.json").write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
             e = s["effect"]
@@ -304,6 +318,25 @@ def on_profile():
     if cfg().get("auto_reorder"):
         mw.progress.single_shot(3000, lambda: reorder(quiet=True), False)
 
+def _load_hints():
+    if not _hints:
+        f = files() / "hints.json"
+        if f.exists():
+            try:
+                _hints.update(json.loads(f.read_text(encoding="utf-8")))
+            except Exception:
+                pass
+    return _hints
+
+
+def on_card_will_show(text, card, kind):
+    if kind != "reviewQuestion" or getattr(card, "type", None) != 0 or not cfg().get("show_hint", True):
+        return text
+    hint = _load_hints().get(str(card.id))
+    if not hint:
+        return text
+    return (text + '<div class="guesswithanki-hint" style="margin-top: 14px; font-size: 0.85em; opacity: 0.75;">'
+            + html.escape(hint) + '</div>')
 
 def setup():
     menu = QMenu("GuessWithAnki", mw)
@@ -323,3 +356,4 @@ def setup():
     gui_hooks.state_shortcuts_will_change.append(on_shortcuts)
     gui_hooks.reviewer_will_show_context_menu.append(on_context)
     gui_hooks.profile_did_open.append(on_profile)
+    gui_hooks.card_will_show.append(on_card_will_show)

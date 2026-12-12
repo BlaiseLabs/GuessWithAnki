@@ -26,6 +26,7 @@
             "reasoning_effort": "none"},
     "free": {"seen": 1, "rate": 0.8},
     "auto_reorder": true,
+    "show_hint": true,
     "crowd_name": "",
     "sentry_dsn": ""
 }

@@ -117,7 +117,6 @@ def summary(a, order, why, before, cfg, warnings=()):
                     "setup": w.get("setup", 0), "r": None if it.reading_g is None else round(it.reading_g, 2),
                     "m": None if it.meaning_g is None else round(it.meaning_g, 2),
                     "src": {k: [None if x is None else round(x, 2) for x in v] for k, v in (it.sources or {}).items()}})
-    from .model import profile
     prof = profile()
     return {
         "profile": {"name": prof.name, "reads": prof.reads},
@@ -138,3 +137,51 @@ def summary(a, order, why, before, cfg, warnings=()):
         "settings": {"window": pc["window"], "ahead": pc["ahead"], "spacing": pc["spacing"]["on"],
                      "thresholds": t, "sources": cfg["sources"], "search": cfg["search"] or "(whole collection)"},
     }
+
+def _piece_label(p, prof):
+    if isinstance(p, (tuple, list)):
+        unit = p[0]
+    elif isinstance(p, str) and ":" in p:
+        unit = p.split(":", 1)[0]
+    else:
+        unit = str(p)
+    meanings = prof.meanings(unit) if prof else []
+    if meanings:
+        return "%s (%s)" % (unit, meanings[0])
+    return unit
+
+
+def _join_and(parts):
+    if len(parts) <= 1:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def format_hint(w, prof=None):
+    """Build a hint string from a `why` entry, e.g.:
+    '電 (electric) and 気 (spirit) seen 2 cards ago'"""
+    if not w or not w.get("guessable"):
+        return ""
+    prof = prof or profile()
+    fresh = w.get("fresh") or []
+    spaced = w.get("spaced") or []
+    fresh_keys = {p for p, _ in fresh}
+
+    by_dist = {}
+    dist_order = []
+    for p, d in fresh:
+        if d not in by_dist:
+            by_dist[d] = []
+            dist_order.append(d)
+        by_dist[d].append(_piece_label(p, prof))
+
+    segments = []
+    for d in dist_order:
+        noun = "card" if d == 1 else "cards"
+        segments.append("%s seen %d %s ago" % (_join_and(by_dist[d]), d, noun))
+
+    extra = [_piece_label(p, prof) for p in spaced if p not in fresh_keys]
+    if extra:
+        segments.append("%s already learned" % _join_and(extra))
+
+    return "; ".join(segments)
