@@ -18,6 +18,8 @@
 
 **auto_reorder**. Plan again when you open the profile and after each review session.
 
+**show_hint**. Show a subtle hint on the front of guessable new cards listing the pieces they are built from and when you last saw them.
+
 **crowd_name**. The name saved with your own labels (shared files carry it).
 
 **sentry_dsn**. Optional. It sends each labelling job to Sentry as an AI agent trace.
