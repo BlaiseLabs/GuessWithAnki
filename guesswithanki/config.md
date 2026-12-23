@@ -16,7 +16,7 @@
 
 **free**. How the dashboard counts free cards. `seen` is the sightings (each within `path.window` cards of the last) before a piece counts as learned, and `rate` is how often you guess a guessable word right. Virtual cards are the cards studied plus `rate` × the words you could guess now.
 
-**auto_reorder**. Plan again when you open the profile and after each review session.
+**auto_reorder**. Plan again when you open the profile, and after a review session where you answered a card from the planned notes (a review in another deck leaves the order alone).
 
 **crowd_name**. The name saved with your own labels (shared files carry it).
 

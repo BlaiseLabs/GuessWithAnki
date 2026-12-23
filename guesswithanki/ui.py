@@ -18,6 +18,7 @@ from .core.stats import summary
 
 ADDON = __name__.split(".")[0]
 _busy = {"reorder": False, "label": False}
+_planned = {"nids": None, "at": 0}       # the notes the last plan read, and the newest answer (revlog id) then
 
 
 def cfg():
@@ -45,7 +46,9 @@ def reorder(quiet=False, then=None):
     c, fd = cfg(), files()
 
     def op(col):
+        last = col.db.scalar("select max(id) from revlog") or 0
         a, order, why, before = run.compute(col, c, fd, True, None if quiet else progress("GuessWithAnki"))
+        _planned.update(nids={it.nid for it in a.items}, at=last)
         cids = [x[0] for it in order for x in it.cids if x[1] == 0 and x[2] != -1]
         have = {x[0]: x[3] for it in order for x in it.cids}
         s = summary(a, order, why, before, c, queue_settings(col, a.new))
@@ -286,8 +289,17 @@ def settings():
 
 # --- hooks ---------------------------------------------------------------------------------------------------------
 
+def reviewed_since_plan():
+    """whether a card of a note the last plan read was answered since that plan, so a review in another deck
+    doesn't set off a new plan"""
+    if _planned["nids"] is None:
+        return True
+    nids = mw.col.db.list("select distinct c.nid from revlog r join cards c on c.id = r.cid where r.id > ?", _planned["at"])
+    return any(n in _planned["nids"] for n in nids)
+
+
 def on_state(new, old):
-    if old == "review" and new in ("overview", "deckBrowser") and cfg().get("auto_reorder"):
+    if old == "review" and new in ("overview", "deckBrowser") and cfg().get("auto_reorder") and reviewed_since_plan():
         reorder(quiet=True)
 
 
